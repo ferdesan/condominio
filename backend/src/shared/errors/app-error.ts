@@ -1,7 +1,19 @@
+/** Um valor que o cliente pode escolher para corrigir o campo. */
+export type ErrorDetailOption = {
+  value: string;
+  label: string;
+};
+
 export type ErrorDetail = {
   field?: string;
   message: string;
   code?: string;
+  /**
+   * Os valores aceitos, quando o campo e uma escolha entre poucos (ex.: em qual
+   * administradora entrar). Sem isto o cliente saberia que falta o campo, mas
+   * nao o que pode responder.
+   */
+  options?: ErrorDetailOption[];
 };
 
 /**

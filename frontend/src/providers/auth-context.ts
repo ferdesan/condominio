@@ -6,7 +6,11 @@ export type AuthContextValue = {
   /** True enquanto a sessao guardada ainda esta sendo revalidada no boot. */
   initializing: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /**
+   * `tenantSlug` so vai quando o e-mail existe em mais de uma administradora:
+   * o servidor responde 409 com as opcoes, e o login pergunta em qual entrar.
+   */
+  login: (email: string, password: string, tenantSlug?: string) => Promise<void>;
   logout: () => Promise<void>;
   /**
    * Substitui o usuario da sessao pelo que o servidor acabou de devolver.
