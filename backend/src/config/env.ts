@@ -76,6 +76,14 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   TRUST_PROXY: booleanFromString.default(false),
 
+  /**
+   * Cadastro self-service de administradora (`POST /auth/register`). Default
+   * `false`: o sistema atende uma administradora so, e a rota aberta deixava
+   * qualquer pessoa criar outra sem tela nenhuma. Desligada, a rota responde
+   * igual a uma rota inexistente, e some do Swagger.
+   */
+  TENANT_SIGNUP_ENABLED: booleanFromString.default(false),
+
   // Uploads
   UPLOAD_DIR: z.string().default('uploads'),
   UPLOAD_MAX_SIZE_MB: z.coerce.number().int().positive().default(10),
