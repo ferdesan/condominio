@@ -7,6 +7,8 @@ export type OutboundMail = {
   subject: string;
   text: string;
   html: string;
+  /** Para onde vai a resposta, quando nao e o remetente (ex.: o visitante do contato). */
+  replyTo?: string;
 };
 
 export type MailSender = {
@@ -24,6 +26,16 @@ const SMTP_TIMEOUT_MS = 10_000;
 
 function smtpConfigured(): boolean {
   return Boolean(env.SMTP_HOST) && !isTest;
+}
+
+/**
+ * Se um e-mail enviado agora chega a alguem. So e falso em producao sem SMTP,
+ * onde o `mailer` apenas registra o erro: quem precisa dizer ao usuario que a
+ * mensagem foi enviada consulta isto antes, para nao confirmar um envio que nao
+ * aconteceu. Em desenvolvimento a mensagem vai para o console, que e o destino.
+ */
+export function mailDeliveryAvailable(): boolean {
+  return Boolean(env.SMTP_HOST) || !isProduction;
 }
 
 function getTransport(): Transporter {

@@ -76,10 +76,19 @@ export type Paginated<T> = {
   meta: PaginationMeta;
 };
 
+/** Um valor que o servidor aceita para corrigir o campo (`ErrorDetailOption`). */
+export type ApiErrorOption = { value: string; label: string };
+
 export type ApiErrorPayload = {
   code: string;
   message: string;
-  details?: Array<{ field?: string; message: string }>;
+  details?: Array<{
+    field?: string;
+    message: string;
+    code?: string;
+    /** Quando o campo e uma escolha entre poucos valores, quais sao eles. */
+    options?: ApiErrorOption[];
+  }>;
   requestId?: string;
 };
 

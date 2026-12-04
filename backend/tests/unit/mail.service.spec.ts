@@ -64,4 +64,52 @@ describe('MailService', () => {
 
     expect(sent[0].text).toContain('Ola.');
   });
+
+  describe('contato da tela de abertura', () => {
+    const contact = {
+      to: 'contato@condominio.app',
+      name: 'Ana Souza',
+      email: 'ana@exemplo.com',
+      phone: '(48) 99999-0000',
+      profile: 'Síndico',
+      // 18:30 em Brasilia: o servidor pode rodar em UTC.
+      sentAt: new Date('2026-12-04T21:30:00Z'),
+    };
+
+    it('vai para o destino e a resposta vai para o visitante', async () => {
+      const { sender, sent } = recordingSender();
+
+      await new MailService(sender).sendContactRequest(contact);
+
+      expect(sent[0].to).toBe('contato@condominio.app');
+      expect(sent[0].replyTo).toBe('ana@exemplo.com');
+      expect(sent[0].subject).toContain('Ana Souza');
+      expect(sent[0].text).toContain('E-mail: ana@exemplo.com');
+      expect(sent[0].text).toContain('WhatsApp: (48) 99999-0000');
+      expect(sent[0].text).toContain('Perfil: Síndico');
+    });
+
+    it('registra o consentimento no horario de Brasilia', async () => {
+      const { sender, sent } = recordingSender();
+
+      await new MailService(sender).sendContactRequest(contact);
+
+      expect(sent[0].text).toContain('04/12/2026');
+      expect(sent[0].text).toContain('18:30');
+    });
+
+    it('omite o WhatsApp nao informado e escapa o HTML', async () => {
+      const { sender, sent } = recordingSender();
+
+      await new MailService(sender).sendContactRequest({
+        ...contact,
+        name: '<b>Ana</b>',
+        phone: undefined,
+      });
+
+      expect(sent[0].text).not.toContain('WhatsApp:');
+      expect(sent[0].html).not.toContain('<b>Ana</b>');
+      expect(sent[0].html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+    });
+  });
 });

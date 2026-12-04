@@ -1,18 +1,23 @@
 /**
- * O contato "Quero conhecer" da tela de abertura, versao 1: sem backend.
+ * O contato "Quero conhecer" da tela de abertura.
  *
- * O visitante preenche o formulario e o sistema abre o e-mail ou o WhatsApp
- * dele com a mensagem pronta. Quem envia e o proprio visitante, entao nada
- * passa pelo servidor e nao ha endpoint publico para proteger de spam. A
- * versao 2, com `POST /api/v1/public/leads`, fica para quando houver volume que
- * justifique.
+ * - **E-mail:** quem envia e o servidor (`POST /public/contact`), pelo SMTP da
+ *   API. Na primeira versao o botao abria o programa de e-mail do visitante com
+ *   um `mailto:`, e no computador isso virava a janela do sistema perguntando
+ *   qual aplicativo usar: quem so queria mandar uma mensagem ficava sem saida.
+ * - **WhatsApp:** abre a conversa do visitante com a mensagem pronta. Ali o
+ *   aplicativo e o canal, entao abrir e o esperado.
  *
  * **Os destinos vem do ambiente, e nao do codigo.** `VITE_CONTACT_EMAIL` e
  * `VITE_CONTACT_WHATSAPP` sao lidos no build. Sem nenhum dos dois, a tela de
  * abertura nao mostra o formulario nem o botao "Quero conhecer": um formulario
- * sem destino seria pior do que nenhum. A leitura acontece a cada chamada, e nao
- * no carregamento do modulo, para que os testes possam trocar o ambiente.
+ * sem destino seria pior do que nenhum. O e-mail aqui so liga o botao; o
+ * servidor le o mesmo endereco (ou o seu `CONTACT_EMAIL`). A leitura acontece a
+ * cada chamada, e nao no carregamento do modulo, para que os testes possam
+ * trocar o ambiente.
  */
+
+import { apiPost } from '@/lib/api';
 
 export type ContactChannel = 'email' | 'whatsapp';
 
@@ -33,7 +38,8 @@ export interface ContactRequest {
   profile: ContactProfile;
 }
 
-export const CONTACT_SUBJECT = 'Quero conhecer o Condomínio SaaS';
+/** DDI do Brasil, que o `wa.me` exige e quem configura costuma esquecer. */
+const BRAZIL_DDI = '55';
 
 function readEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -41,11 +47,22 @@ function readEmail(raw: unknown): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : null;
 }
 
+/**
+ * O numero no formato do `wa.me`: DDI, DDD e numero, so digitos.
+ *
+ * Sem o DDI, o `wa.me` le os primeiros digitos como codigo de pais — `48...`
+ * vira Polonia — e a conversa abre com um desconhecido. Por isso 10 ou 11
+ * digitos (DDD e numero) ganham o 55. Numero de outro pais precisa comecar
+ * com `+`, que diz que o codigo do pais ja esta ali.
+ */
 function readWhatsApp(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const digits = raw.replace(/\D/g, '');
-  // DDI + DDD + numero: menos que isso nao abre conversa nenhuma no `wa.me`.
-  return digits.length >= 10 ? digits : null;
+  const international = raw.trim().startsWith('+');
+  const digits = raw.replace(/\D/g, '').replace(/^0+/, '');
+  const withDdi =
+    !international && (digits.length === 10 || digits.length === 11) ? BRAZIL_DDI + digits : digits;
+  // DDI + DDD + numero: menos que isso nao abre conversa nenhuma.
+  return withDdi.length >= 10 ? withDdi : null;
 }
 
 /** Os destinos configurados no build. Valor invalido conta como ausente. */
@@ -60,7 +77,7 @@ export function hasContactChannel(destinations: ContactDestinations): boolean {
   return destinations.email !== null || destinations.whatsapp !== null;
 }
 
-/** O texto que o visitante vai enviar, igual nos dois canais. */
+/** O texto que o visitante manda pelo WhatsApp. */
 export function contactMessage(request: ContactRequest): string {
   const lines = [
     'Olá! Quero conhecer o Condomínio SaaS.',
@@ -74,26 +91,28 @@ export function contactMessage(request: ContactRequest): string {
   return lines.join('\n');
 }
 
-export function mailtoHref(to: string, request: ContactRequest): string {
-  const subject = encodeURIComponent(CONTACT_SUBJECT);
-  const body = encodeURIComponent(contactMessage(request));
-  return `mailto:${to}?subject=${subject}&body=${body}`;
-}
-
 export function whatsAppHref(number: string, request: ContactRequest): string {
   return `https://wa.me/${number}?text=${encodeURIComponent(contactMessage(request))}`;
 }
 
-/**
- * Abre o canal escolhido. O e-mail abre na mesma aba (`_self`), porque o
- * navegador entrega o `mailto:` ao programa de e-mail e a pagina continua onde
- * estava; numa aba nova sobraria uma aba em branco. O WhatsApp abre em outra
- * aba, para o visitante nao perder a pagina.
- */
-export function openContact(channel: ContactChannel, href: string): void {
-  if (channel === 'email') {
-    window.open(href, '_self');
-    return;
-  }
+/** Em outra aba, para o visitante nao perder a pagina. */
+export function openWhatsApp(href: string): void {
   window.open(href, '_blank', 'noopener,noreferrer');
+}
+
+/**
+ * Envia o contato pelo servidor. So e chamado depois que o visitante marcou o
+ * consentimento, que vai junto como registro. `website` e o campo isca do
+ * formulario: gente deixa vazio, robo preenche, e o servidor descarta.
+ */
+export async function sendContactEmail(request: ContactRequest, website?: string): Promise<void> {
+  const phone = request.phone?.trim();
+  await apiPost('/public/contact', {
+    name: request.name.trim(),
+    email: request.email.trim(),
+    ...(phone ? { phone } : {}),
+    profile: request.profile,
+    consent: true,
+    ...(website ? { website } : {}),
+  });
 }

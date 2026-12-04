@@ -48,6 +48,16 @@ const envSchema = z.object({
   SMTP_FROM: z.string().default('noreply@example.com'),
 
   /**
+   * Destino do "Quero conhecer" da tela de abertura. Sem valor, vale o
+   * `VITE_CONTACT_EMAIL`: o mesmo `.env` alimenta o build do front, que usa
+   * essa variavel para mostrar o botao de e-mail, e assim um endereco so basta.
+   * Os dois ficam sem validacao aqui de proposito: um endereco malformado
+   * desliga o contato (`contact.service.ts`), e nao derruba a API no boot.
+   */
+  CONTACT_EMAIL: z.string().optional(),
+  VITE_CONTACT_EMAIL: z.string().optional(),
+
+  /**
    * Base publica do front, de onde sai o link de redefinicao de senha. E a URL
    * que o navegador do usuario abre, nao a da API — por isso tem variavel
    * propria em vez de reaproveitar `API_URL`. Valor vazio vira o default: o

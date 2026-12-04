@@ -46,8 +46,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('auth:session-expired', onExpired);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await apiPost<LoginResponse>('/auth/login', { email, password });
+  const login = useCallback(async (email: string, password: string, tenantSlug?: string) => {
+    const result = await apiPost<LoginResponse>('/auth/login', {
+      email,
+      password,
+      ...(tenantSlug ? { tenantSlug } : {}),
+    });
     tokenStorage.set(result.tokens.accessToken, result.tokens.refreshToken);
     setUser(result.user);
   }, []);

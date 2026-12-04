@@ -7,6 +7,7 @@ import { authRouter } from '@/modules/auth/auth.routes';
 import { blockRouter } from '@/modules/blocks/block.routes';
 import { commonAreaRouter } from '@/modules/common-areas/common-area.routes';
 import { condominiumRouter } from '@/modules/condominiums/condominium.routes';
+import { contactRouter } from '@/modules/contact/contact.routes';
 import { correspondenceRouter } from '@/modules/correspondences/correspondence.routes';
 import { dashboardRouter } from '@/modules/dashboard/dashboard.routes';
 import { dependentRouter } from '@/modules/dependents/dependent.routes';
@@ -37,6 +38,7 @@ export const apiRouter = Router();
 // --- Publico ---------------------------------------------------------------
 apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);
+apiRouter.use('/public/contact', contactRouter);
 
 // --- Autenticado -----------------------------------------------------------
 apiRouter.use(authenticate);
