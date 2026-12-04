@@ -165,6 +165,10 @@ describe('Pedido de recuperação', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('marina@exemplo.com')).toBeInTheDocument();
     expect(screen.getByText(/estiver cadastrado/)).toBeInTheDocument();
+    // Tambem em condicional: a tela nao sabe, nem diz, quantas contas o e-mail tem.
+    expect(
+      screen.getByText(/Se ele tiver conta em mais de uma administradora/),
+    ).toBeInTheDocument();
   });
 
   it('usar outro e-mail volta ao formulário', async () => {

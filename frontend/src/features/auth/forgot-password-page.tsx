@@ -82,6 +82,14 @@ export function ForgotPasswordPage() {
               Se <span className="font-medium text-foreground">{sentTo}</span> estiver cadastrado,
               enviamos as instruções para redefinir a senha. O link vale por tempo limitado.
             </p>
+            {/*
+              Condicional como a frase acima: dizer quantas contas o e-mail tem
+              revelaria onde ele esta cadastrado.
+            */}
+            <p className="text-sm text-muted-foreground">
+              Se ele tiver conta em mais de uma administradora, chega um e-mail com um link para
+              cada uma.
+            </p>
           </div>
 
           <div className="space-y-2">
