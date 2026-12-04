@@ -39,7 +39,13 @@ export default defineConfig({
         // app abre no tema claro, e com fundo escuro haveria um flash preto em
         // cima de uma UI branca.
         background_color: '#F8FAFC',
-        start_url: '/',
+        // O app instalado abre no login, e nao na tela de abertura: quem instala
+        // ja e cliente, e o login manda direto ao painel quem tem sessao. O `id`
+        // fixo em `/` e o que mantem a identidade dos apps ja instalados — sem
+        // ele o navegador derivaria o id do `start_url`, que era `/`, e trataria
+        // a troca como outro aplicativo.
+        id: '/',
+        start_url: '/login',
         scope: '/',
         icons: [
           { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

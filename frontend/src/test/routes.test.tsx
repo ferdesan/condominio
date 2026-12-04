@@ -21,7 +21,7 @@ import { makeTenant } from '@/features/tenant/test-utils';
 import { makeStatement } from '@/features/financial/test-utils';
 import { makeOpenPoll } from '@/features/assemblies/test-utils';
 import { CATALOG } from '@/features/roles/test-utils';
-import { renderWithProviders, screen, within } from '@/test/render';
+import { createUser, renderWithProviders, screen, within } from '@/test/render';
 import type { DashboardOverview } from '@/types/api';
 
 vi.mock('@/lib/api', async () => {
@@ -383,6 +383,59 @@ describe('As rotas publicas de recuperação de senha', () => {
 
     const link = await screen.findByRole('link', { name: 'Esqueci minha senha' }, FIND_TIMEOUT);
     expect(link).toHaveAttribute('href', '/esqueci-senha');
+  });
+});
+
+/**
+ * A tela de abertura: o que `/` mostra a quem nao tem sessao.
+ *
+ * `/` continua em `REGISTERED` como o painel, porque e o que ele e para quem
+ * entrou; os casos daqui cobrem o outro lado do mesmo caminho e o circuito
+ * entre a abertura e o login.
+ */
+describe('A tela de abertura', () => {
+  const HERO = 'O condomínio inteiro, organizado em um só lugar.';
+
+  it('sem sessão, / mostra a tela de abertura, e não o login', async () => {
+    renderRoute('/', { user: null });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: HERO }, FIND_TIMEOUT),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Condomínio SaaS' })).not.toBeInTheDocument();
+  });
+
+  it('com sessão, / continua sendo o painel', async () => {
+    renderRoute('/');
+
+    expect(await settledHeading('Dashboard')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: HERO })).not.toBeInTheDocument();
+  });
+
+  it('o icone de usuario leva ao login, e o login volta para a abertura', async () => {
+    const user = createUser();
+    renderRoute('/', { user: null });
+
+    await user.click(
+      await screen.findByRole('link', { name: 'Entrar na minha conta' }, FIND_TIMEOUT),
+    );
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Condomínio SaaS' }, FIND_TIMEOUT),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Voltar ao início' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: HERO }, FIND_TIMEOUT),
+    ).toBeInTheDocument();
+  });
+
+  it('sem sessão, as outras rotas protegidas continuam indo ao login', async () => {
+    renderRoute('/condominios', { user: null });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Condomínio SaaS' }, FIND_TIMEOUT),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: HERO })).not.toBeInTheDocument();
   });
 });
 
