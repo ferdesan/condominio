@@ -155,6 +155,24 @@ export const authRateLimiter = createLimiter({
   skipSuccessfulRequests: true,
 });
 
+/**
+ * O contato publico da tela de abertura: cada envio vira um e-mail, entao a
+ * conta e por requisicao, com ou sem sucesso. Cinco por hora atendem quem
+ * errou um campo e corrigiu, e tiram a graca de usar o formulario para spam.
+ */
+export const contactRateLimiter = createLimiter({
+  prefix: 'rl:contact:',
+  limit: 5,
+  windowMs: 60 * 60 * 1000,
+  message: {
+    success: false,
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Recebemos varias mensagens deste endereco. Tente de novo mais tarde ou chame no WhatsApp.',
+    },
+  },
+});
+
 export const writeRateLimiter = createLimiter({
   prefix: 'rl:write:',
   limit: Math.max(30, Math.floor(env.RATE_LIMIT_MAX / 3)),

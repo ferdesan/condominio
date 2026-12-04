@@ -8,30 +8,60 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
   PROFILES,
-  mailtoHref,
-  openContact,
+  openWhatsApp,
+  sendContactEmail,
   whatsAppHref,
   type ContactChannel,
   type ContactDestinations,
 } from '../contact';
 
+/** As mesmas regras de `contactRequestSchema`, no backend. */
 const contactSchema = z.object({
-  name: z.string().trim().min(2, 'Informe seu nome.'),
-  email: z.string().trim().min(1, 'Informe o e-mail.').email('E-mail inválido.'),
-  phone: z.string().trim().optional(),
+  name: z.string().trim().min(2, 'Informe seu nome.').max(120, 'Use no máximo 120 caracteres.'),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Informe o e-mail.')
+    .email('E-mail inválido.')
+    .max(180, 'Use no máximo 180 caracteres.'),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || (/^[0-9()+\-\s]+$/.test(value) && value.length >= 8),
+      'Telefone inválido.',
+    )
+    .refine((value) => value.length <= 20, 'Use no máximo 20 caracteres.')
+    .optional(),
   profile: z.enum(PROFILES),
   consent: z.boolean().refine((value) => value, 'Marque para podermos falar com você.'),
+  /** Isca para robôs: fica fora da tela, e gente nunca preenche. */
+  website: z.string().optional(),
 });
 
 type ContactForm = z.infer<typeof contactSchema>;
 
+const FORM_FIELDS = ['name', 'email', 'phone', 'profile', 'consent'] as const;
+
+const DEFAULTS: ContactForm = {
+  name: '',
+  email: '',
+  phone: '',
+  profile: 'Síndico',
+  consent: false,
+  website: '',
+};
+
 const SENT_MESSAGE: Record<ContactChannel, string> = {
-  email: 'Abrimos o seu programa de e-mail com a mensagem pronta. É só enviar.',
+  email: 'Recebemos sua mensagem. Vamos responder no e-mail informado.',
   whatsapp: 'Abrimos o WhatsApp com a mensagem pronta. É só enviar.',
 };
+
+type Outcome = { kind: 'sent'; channel: ContactChannel } | { kind: 'error'; message: string };
 
 /** O mesmo visual do `Input` do sistema, para o select nativo. */
 const SELECT_CLASS =
@@ -46,24 +76,37 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
+function intro(channels: ContactChannel[]): string {
+  if (channels.length === 2) {
+    return 'Preencha os campos e escolha: abrir o seu WhatsApp com a mensagem pronta ou enviar daqui mesmo, por e-mail.';
+  }
+  return channels[0] === 'whatsapp'
+    ? 'Preencha os campos e abrimos o seu WhatsApp com a mensagem pronta.'
+    : 'Preencha os campos e enviamos a sua mensagem daqui mesmo.';
+}
+
 /**
  * O "Quero conhecer": quatro campos e o consentimento.
  *
  * So e montado quando ha pelo menos um destino configurado (veja `contact.ts`).
  * Com os dois, o WhatsApp e a acao principal, por ser o canal que a maioria
- * responde mais rapido, e o e-mail fica como alternativa.
+ * responde mais rapido, e o e-mail fica como alternativa. O e-mail e enviado
+ * pelo servidor: o visitante nao sai da pagina nem escolhe aplicativo.
  */
 export function ContactSection({ destinations }: { destinations: ContactDestinations }) {
-  const [sentBy, setSentBy] = useState<ContactChannel | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [sending, setSending] = useState(false);
 
   const {
     register,
     control,
     handleSubmit,
+    reset,
+    setError,
     formState: { errors },
   } = useForm<ContactForm>({
     resolver: zodResolver(contactSchema),
-    defaultValues: { name: '', email: '', phone: '', profile: 'Síndico', consent: false },
+    defaultValues: DEFAULTS,
   });
 
   const channels: ContactChannel[] = [];
@@ -71,15 +114,57 @@ export function ContactSection({ destinations }: { destinations: ContactDestinat
   if (destinations.email) channels.push('email');
   const [primary, secondary] = channels;
 
+  const sendByEmail = async (values: ContactForm) => {
+    setSending(true);
+    try {
+      await sendContactEmail(values, values.website);
+      reset(DEFAULTS);
+      setOutcome({ kind: 'sent', channel: 'email' });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const fieldErrors = error.fieldErrors;
+        const known = FORM_FIELDS.filter((field) => fieldErrors[field]);
+        if (known.length > 0) {
+          known.forEach((field) => setError(field, { message: fieldErrors[field] }));
+          setOutcome(null);
+          return;
+        }
+        setOutcome({ kind: 'error', message: error.message });
+        return;
+      }
+      setOutcome({
+        kind: 'error',
+        message: 'Não foi possível enviar agora. Tente de novo em instantes.',
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const submitTo = (channel: ContactChannel) =>
-    handleSubmit((values) => {
-      const href =
-        channel === 'email'
-          ? mailtoHref(destinations.email as string, values)
-          : whatsAppHref(destinations.whatsapp as string, values);
-      openContact(channel, href);
-      setSentBy(channel);
+    handleSubmit(async (values) => {
+      setOutcome(null);
+      if (channel === 'email') {
+        await sendByEmail(values);
+        return;
+      }
+      openWhatsApp(whatsAppHref(destinations.whatsapp as string, values));
+      setOutcome({ kind: 'sent', channel: 'whatsapp' });
     });
+
+  const emailButton = (variant: 'default' | 'outline', type: 'submit' | 'button') => (
+    <Button
+      type={type}
+      variant={variant}
+      size="lg"
+      className="w-full"
+      loading={sending}
+      onClick={type === 'button' ? submitTo('email') : undefined}
+    >
+      <Mail aria-hidden="true" />
+      Enviar por e-mail
+    </Button>
+  );
 
   return (
     <section
@@ -94,8 +179,7 @@ export function ContactSection({ destinations }: { destinations: ContactDestinat
             Quer ver funcionando no seu condomínio?
           </h2>
           <p className="mt-3 text-muted-foreground">
-            Preencha os campos e abrimos o seu {primary === 'whatsapp' ? 'WhatsApp' : 'e-mail'} com
-            a mensagem pronta. Respondemos mostrando os módulos que fazem sentido para você.
+            {intro(channels)} Respondemos mostrando os módulos que fazem sentido para você.
           </p>
           <p className="mt-6 text-sm text-muted-foreground">
             Já é cliente?{' '}
@@ -113,6 +197,7 @@ export function ContactSection({ destinations }: { destinations: ContactDestinat
           noValidate
           onSubmit={submitTo(primary)}
           aria-label="Quero conhecer"
+          aria-busy={sending}
           className="app-surface space-y-4 p-6"
         >
           <div className="space-y-1.5">
@@ -149,8 +234,11 @@ export function ContactSection({ destinations }: { destinations: ContactDestinat
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
+                aria-invalid={Boolean(errors.phone)}
+                aria-describedby={errors.phone ? 'contato-telefone-erro' : undefined}
                 {...register('phone')}
               />
+              <FieldError id="contato-telefone-erro" message={errors.phone?.message} />
             </div>
           </div>
 
@@ -163,6 +251,22 @@ export function ContactSection({ destinations }: { destinations: ContactDestinat
                 </option>
               ))}
             </select>
+          </div>
+
+          {/*
+            A isca fica fora da tela, e nao escondida com `display: none`: robo
+            que le o CSS pula campo invisivel. `tabIndex={-1}` tira o campo do
+            caminho do teclado, e o `aria-hidden` o tira do leitor de tela.
+          */}
+          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            <label htmlFor="contato-site">Site (deixe em branco)</label>
+            <input
+              id="contato-site"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              {...register('website')}
+            />
           </div>
 
           <div className="space-y-1.5">
@@ -191,31 +295,28 @@ export function ContactSection({ destinations }: { destinations: ContactDestinat
           </div>
 
           <div className={cn('grid gap-2', secondary && 'sm:grid-cols-2')}>
-            <Button type="submit" size="lg" className="w-full">
-              {primary === 'whatsapp' ? (
+            {primary === 'whatsapp' ? (
+              <Button type="submit" size="lg" className="w-full" disabled={sending}>
                 <MessageCircle aria-hidden="true" />
-              ) : (
-                <Mail aria-hidden="true" />
-              )}
-              {primary === 'whatsapp' ? 'Enviar pelo WhatsApp' : 'Enviar por e-mail'}
-            </Button>
-            {secondary ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="w-full"
-                onClick={submitTo(secondary)}
-              >
-                <Mail aria-hidden="true" />
-                Enviar por e-mail
+                Enviar pelo WhatsApp
               </Button>
-            ) : null}
+            ) : (
+              emailButton('default', 'submit')
+            )}
+            {secondary ? emailButton('outline', 'button') : null}
           </div>
 
-          {sentBy ? (
+          {outcome?.kind === 'sent' ? (
             <p role="status" className="rounded-md bg-primary/10 px-3 py-2 text-sm text-primary">
-              {SENT_MESSAGE[sentBy]}
+              {SENT_MESSAGE[outcome.channel]}
+            </p>
+          ) : null}
+          {outcome?.kind === 'error' ? (
+            <p
+              role="alert"
+              className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              {outcome.message}
             </p>
           ) : null}
         </form>

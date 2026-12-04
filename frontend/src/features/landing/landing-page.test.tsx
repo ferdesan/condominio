@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { ApiError, apiPost } from '@/lib/api';
 import { ThemeProvider } from '@/providers/theme-provider';
 import { createUser, renderWithProviders, screen, within } from '@/test/render';
 import { LandingPage, SIGN_IN_LABEL } from './landing-page';
+
+// O duble fica so na camada de transporte (ADR-010); `ApiError` continua real.
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return { ...actual, apiPost: vi.fn() };
+});
+
+const mockPost = vi.mocked(apiPost);
 
 function renderLanding() {
   return renderWithProviders(
@@ -16,6 +25,8 @@ let openSpy: MockInstance<typeof window.open>;
 
 beforeEach(() => {
   localStorage.clear();
+  mockPost.mockReset();
+  mockPost.mockResolvedValue({ message: 'Recebemos sua mensagem.' } as never);
   vi.stubEnv('VITE_CONTACT_EMAIL', '');
   vi.stubEnv('VITE_CONTACT_WHATSAPP', '');
   openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -108,6 +119,12 @@ describe('LandingPage', () => {
   });
 });
 
+async function fillRequired(user: ReturnType<typeof createUser>) {
+  await user.type(screen.getByLabelText('Nome'), 'Ana Souza');
+  await user.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com');
+  await user.click(screen.getByRole('checkbox'));
+}
+
 describe('LandingPage — contato "Quero conhecer"', () => {
   it('sem destino configurado não mostra o formulário nem o botão', () => {
     renderLanding();
@@ -140,28 +157,85 @@ describe('LandingPage — contato "Quero conhecer"', () => {
     expect(screen.getByText('Informe o e-mail.')).toBeInTheDocument();
     expect(screen.getByText('Marque para podermos falar com você.')).toBeInTheDocument();
     expect(openSpy).not.toHaveBeenCalled();
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it('abre o e-mail com a mensagem pronta', async () => {
+  it('o e-mail é enviado pelo servidor, sem abrir aplicativo nenhum', async () => {
     vi.stubEnv('VITE_CONTACT_EMAIL', 'contato@exemplo.com');
     const user = createUser();
     renderLanding();
 
-    await user.type(screen.getByLabelText('Nome'), 'Ana Souza');
-    await user.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com');
+    await fillRequired(user);
     await user.selectOptions(screen.getByLabelText('Você é'), 'Administradora');
-    await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Enviar por e-mail' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/programa de e-mail/);
-    expect(openSpy).toHaveBeenCalledTimes(1);
-    const [href, target] = openSpy.mock.calls[0];
-    expect(target).toBe('_self');
-    const url = new URL(String(href));
-    expect(url.protocol).toBe('mailto:');
-    expect(url.pathname).toBe('contato@exemplo.com');
-    expect(url.searchParams.get('body')).toContain('Nome: Ana Souza');
-    expect(url.searchParams.get('body')).toContain('Perfil: Administradora');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Recebemos sua mensagem. Vamos responder no e-mail informado.',
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledWith(
+      '/public/contact',
+      expect.objectContaining({
+        name: 'Ana Souza',
+        email: 'ana@exemplo.com',
+        profile: 'Administradora',
+        consent: true,
+      }),
+    );
+    // Enviado, o formulario volta ao inicio: um segundo clique nao duplica.
+    expect(screen.getByLabelText('Nome')).toHaveValue('');
+  });
+
+  it('se o servidor não conseguir enviar, diz o que fazer', async () => {
+    vi.stubEnv('VITE_CONTACT_EMAIL', 'contato@exemplo.com');
+    mockPost.mockRejectedValue(
+      new ApiError(
+        'O envio por e-mail esta indisponivel no momento. Tente pelo WhatsApp.',
+        503,
+        'CONTACT_UNAVAILABLE',
+      ),
+    );
+    const user = createUser();
+    renderLanding();
+
+    await fillRequired(user);
+    await user.click(screen.getByRole('button', { name: 'Enviar por e-mail' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tente pelo WhatsApp.');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    // O que foi digitado continua la para tentar de novo.
+    expect(screen.getByLabelText('Nome')).toHaveValue('Ana Souza');
+  });
+
+  it('erro de campo devolvido pelo servidor aparece no campo', async () => {
+    vi.stubEnv('VITE_CONTACT_EMAIL', 'contato@exemplo.com');
+    mockPost.mockRejectedValue(
+      new ApiError('Falha na validacao dos dados enviados.', 422, 'VALIDATION_ERROR', [
+        { field: 'email', message: 'E-mail invalido.' },
+      ]),
+    );
+    const user = createUser();
+    renderLanding();
+
+    await fillRequired(user);
+    await user.click(screen.getByRole('button', { name: 'Enviar por e-mail' }));
+
+    expect(await screen.findByText('E-mail invalido.')).toBeInTheDocument();
+    expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('telefone com letras não é enviado', async () => {
+    vi.stubEnv('VITE_CONTACT_EMAIL', 'contato@exemplo.com');
+    const user = createUser();
+    renderLanding();
+
+    await fillRequired(user);
+    await user.type(screen.getByLabelText(/WhatsApp/), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Enviar por e-mail' }));
+
+    expect(await screen.findByText('Telefone inválido.')).toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
   it('com os dois canais, o WhatsApp e a ação principal e o e-mail a alternativa', async () => {

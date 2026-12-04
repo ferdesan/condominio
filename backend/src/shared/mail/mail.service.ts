@@ -8,6 +8,23 @@ export type PasswordResetMail = {
   expiresMinutes: number;
 };
 
+export type ContactRequestMail = {
+  to: string;
+  name: string;
+  email: string;
+  phone?: string;
+  profile: string;
+  /** Quando o visitante enviou e consentiu. */
+  sentAt: Date;
+};
+
+/** Data e hora de Brasilia: o servidor pode rodar em UTC. */
+const BRASILIA_DATE_TIME = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
 /** Escapa conteudo do usuario antes de entrar no HTML do e-mail. */
 function escapeHtml(value: string): string {
   return value.replace(
@@ -61,6 +78,48 @@ export class MailService {
       </div>`.trim();
 
     await this.sender.send({ to: input.to, subject, text, html });
+  }
+
+  /**
+   * O "Quero conhecer" da tela de abertura, entregue a quem atende os
+   * interessados. O `replyTo` e o e-mail do visitante: responder a mensagem ja
+   * fala com ele, sem copiar endereco.
+   */
+  async sendContactRequest(input: ContactRequestMail): Promise<void> {
+    const subject = `Quero conhecer o ${env.APP_NAME}: ${input.name}`;
+    const fields: Array<[string, string]> = [
+      ['Nome', input.name],
+      ['E-mail', input.email],
+      ...(input.phone ? ([['WhatsApp', input.phone]] as Array<[string, string]>) : []),
+      ['Perfil', input.profile],
+    ];
+    const consent = `O visitante autorizou o contato (LGPD) em ${BRASILIA_DATE_TIME.format(input.sentAt)}, horario de Brasilia.`;
+
+    const text = [
+      'Nova mensagem enviada pela tela de abertura.',
+      '',
+      ...fields.map(([label, value]) => `${label}: ${value}`),
+      '',
+      consent,
+      'Responda este e-mail para falar direto com quem enviou.',
+    ].join('\n');
+
+    const rows = fields
+      .map(
+        ([label, value]) =>
+          `<tr><td style="padding: 4px 16px 4px 0; color: #6b7280;">${label}</td><td style="padding: 4px 0;">${escapeHtml(value)}</td></tr>`,
+      )
+      .join('');
+
+    const html = `
+      <div style="font-family: sans-serif; line-height: 1.5; color: #1f2937;">
+        <p>Nova mensagem enviada pela tela de abertura.</p>
+        <table style="border-collapse: collapse;">${rows}</table>
+        <p style="color: #6b7280;">${consent}</p>
+        <p>Responda este e-mail para falar direto com quem enviou.</p>
+      </div>`.trim();
+
+    await this.sender.send({ to: input.to, replyTo: input.email, subject, text, html });
   }
 }
 
