@@ -635,6 +635,17 @@ function errorResponse(description: string) {
   };
 }
 
+/**
+ * Tira do contrato as rotas desligadas por configuracao. Hoje e so o cadastro
+ * de administradora: com `TENANT_SIGNUP_ENABLED=false` ela responde como uma
+ * rota inexistente, e listada aqui so ensinaria a quem le o Swagger que existe.
+ */
+function publishedPaths(paths: OpenApiObject): OpenApiObject {
+  if (env.TENANT_SIGNUP_ENABLED) return paths;
+  const { '/auth/register': _signup, ...rest } = paths;
+  return rest;
+}
+
 export function buildOpenApiDocument(): OpenApiObject {
   return {
     openapi: '3.0.3',
@@ -686,7 +697,7 @@ export function buildOpenApiDocument(): OpenApiObject {
       { name: 'Auditoria' },
       { name: 'Infra' },
     ],
-    paths: { ...customPaths(), ...crudPaths() },
+    paths: publishedPaths({ ...customPaths(), ...crudPaths() }),
     components: {
       securitySchemes: {
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },

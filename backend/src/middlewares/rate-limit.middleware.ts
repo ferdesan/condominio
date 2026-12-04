@@ -156,6 +156,19 @@ export const authRateLimiter = createLimiter({
 });
 
 /**
+ * Cadastro de administradora, quando `TENANT_SIGNUP_ENABLED` esta ligado.
+ *
+ * Conta toda requisicao, com ou sem sucesso: o `authRateLimiter` pula as
+ * bem-sucedidas, e para cadastro e justamente o sucesso que nao pode ser
+ * ilimitado — cada um cria uma administradora inteira.
+ */
+export const signupRateLimiter = createLimiter({
+  prefix: 'rl:signup:',
+  limit: 5,
+  windowMs: 60 * 60 * 1000,
+});
+
+/**
  * O contato publico da tela de abertura: cada envio vira um e-mail, entao a
  * conta e por requisicao, com ou sem sucesso. Cinco por hora atendem quem
  * errou um campo e corrigiu, e tiram a graca de usar o formulario para spam.
