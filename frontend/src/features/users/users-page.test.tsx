@@ -133,8 +133,8 @@ describe('Listagem de usuários', () => {
     selectOption(screen.getByLabelText('Unidade'), /101/);
     expect(lastListParams().unitId).toBe('unit-1');
 
-    // Os controles se somam em vez de se substituirem — e nenhum deles e de
-    // condominio, porque este recurso e por tenant.
+    // Os controles se somam em vez de se substituirem — e o condominio do shell
+    // nao entra de carona: so sai quando escolhido no filtro proprio.
     expect(lastListParams()).toMatchObject({
       search: 'marina',
       status: 'ACTIVE',
@@ -234,14 +234,11 @@ describe('Listagem de usuários', () => {
 
     await findRows();
 
-    // Whitelist do servidor: status, roleId e unitId. E so.
-    for (const present of ['Status', 'Papel', 'Unidade']) {
+    // Whitelist do servidor: status, roleId, unitId e condominiumId. E so.
+    for (const present of ['Status', 'Papel', 'Unidade', 'Condomínio']) {
       expect(screen.getByLabelText(present)).toBeInTheDocument();
     }
-    // Nao ha filtro de condominio: `UserRepository` nao declara
-    // `condominiumField` nem aceita a chave, entao o controle pareceria
-    // funcionar enquanto o backend o descarta em silencio.
-    for (const absent of ['Condomínio', 'Condomínios', 'E-mail']) {
+    for (const absent of ['Condomínios', 'E-mail']) {
       expect(screen.queryByLabelText(absent)).not.toBeInTheDocument();
     }
 
@@ -266,9 +263,42 @@ describe('Escopo de tenant da tela de usuários', () => {
 
     // E o estado de "selecione um condominio" das demais telas nao aparece aqui.
     expect(screen.queryByText('Selecione um condomínio')).not.toBeInTheDocument();
+    // Sem condominios na sessao, o filtro so teria "Todos": some.
+    expect(screen.queryByLabelText('Condomínio')).not.toBeInTheDocument();
   });
 
-  it('nenhuma requisição da tela envia condominiumId', async () => {
+  it('o filtro de condomínio começa em Todos e ignora o seletor do topo', async () => {
+    world = serveUsers({ users: [makeUser()] });
+    renderWithProviders(<UsersPage />, {
+      condominium: TWO_CONDOMINIUMS[1],
+      condominiums: TWO_CONDOMINIUMS,
+    });
+
+    await findRows();
+
+    // O topo esta no Boreal, mas a lista e da administradora inteira.
+    const filter = screen.getByLabelText('Condomínio');
+    expect(filter).toHaveTextContent('Todos');
+    expect(lastListParams()).not.toHaveProperty('condominiumId');
+    expect(screen.queryByText(/Inclui quem tem acesso/)).not.toBeInTheDocument();
+
+    selectOption(filter, 'Residencial Aurora');
+    expect(lastListParams().condominiumId).toBe('cond-1');
+    // As contas sem vinculo continuam na lista, e a tela diz por que.
+    expect(screen.getByText('Inclui quem tem acesso a todos os condomínios.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remover filtro Condomínio' })).toBeInTheDocument();
+
+    selectOption(screen.getByLabelText('Condomínio'), 'Todos');
+    expect(screen.getByLabelText('Condomínio')).toHaveTextContent('Todos');
+    expect(screen.queryByText(/Inclui quem tem acesso/)).not.toBeInTheDocument();
+    // Voltar a "Todos" reaproveita a pagina ja em cache, sem requisicao nova; o
+    // proximo filtro prova que a chave saiu mesmo.
+    selectOption(screen.getByLabelText('Status'), 'Ativo');
+    expect(lastListParams().status).toBe('ACTIVE');
+    expect(lastListParams()).not.toHaveProperty('condominiumId');
+  });
+
+  it('o condomínio do seletor do topo não entra em nenhuma requisição', async () => {
     world = serveUsers({ users: [makeUser()] });
     const user = createUser();
     renderWithProviders(<UsersPage />);

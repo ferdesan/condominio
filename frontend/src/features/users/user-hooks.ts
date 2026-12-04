@@ -36,9 +36,12 @@ export const USERS_KEY = 'users';
  * mesma: o backend descarta em silencio o que estiver fora da lista, entao um
  * controle a mais pareceria funcionar sem filtrar nada.
  *
- * Note a ausencia de `condominiumId`: nao e um esquecimento, e o contrato.
+ * `condominiumId` e tratado a parte por `UserRepository.applyFilters`, porque o
+ * vinculo esta no pivot, e devolve os vinculados ao condominio mais as contas
+ * sem vinculo. So sai quando a pessoa escolhe no filtro: o condominio do shell
+ * nunca entra aqui.
  */
-export const userFilters = ['status', 'roleId', 'unitId'] as const;
+export const userFilters = ['status', 'roleId', 'unitId', 'condominiumId'] as const;
 
 export const userHooks = createResourceHooks<User, UserPayload, Partial<UserPayload>>(USERS_KEY);
 

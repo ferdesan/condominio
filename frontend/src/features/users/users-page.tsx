@@ -53,8 +53,10 @@ type ResetResult = { name: string; temporaryPassword?: string } | null;
  * **Esta e a unica tela deste tier que nao segue o condominio do shell.**
  * O vinculo de condominios na conta e uma escolha feita aqui — quem administra
  * quais predios — e nao um escopo herdado da tela, entao nao ha estado de
- * "selecione um condominio", nenhuma requisicao carrega a chave, e o
- * `CondominiumScopeNotice` nao se aplica ao formulario.
+ * "selecione um condominio", e o `CondominiumScopeNotice` nao se aplica ao
+ * formulario. O recorte por predio existe, mas e o filtro "Condomínio" do
+ * painel, que comeca em "Todos": `condominiumId` so sai quando a pessoa escolhe
+ * ali, nunca a partir do seletor do topo.
  *
  * A leitura, essa, ja vem escopada: `UserRepository` devolve os usuarios
  * vinculados aos condominios do ator e as contas globais, e esconde os demais.
@@ -64,8 +66,8 @@ type ResetResult = { name: string; temporaryPassword?: string } | null;
  */
 export function UsersPage() {
   const { can, user: currentUser } = useAuth();
-  // Apenas a colecao, para os vinculos do formulario: esta tela nao le
-  // `selectedId` em lugar nenhum, e nao consulta condominios.
+  // Apenas a colecao, para os vinculos do formulario e o filtro: esta tela nao
+  // le `selectedId` em lugar nenhum, e nao consulta condominios.
   const { condominiums } = useCondominium();
   const queryClient = useQueryClient();
   const list = useListState();
@@ -103,9 +105,9 @@ export function UsersPage() {
   const unitsById = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units]);
 
   /**
-   * Nenhum condominio entra aqui. `pickFilters` descarta o que estiver fora da
-   * whitelist do servidor antes que vire uma query inocua — e a whitelist deste
-   * recurso tem tres chaves, nenhuma delas de condominio.
+   * O condominio do shell nao entra aqui; so o `condominiumId` escolhido no
+   * filtro. `pickFilters` descarta o que estiver fora da whitelist do servidor
+   * antes que vire uma query inocua.
    */
   const params: ListParams = useMemo(() => {
     const base = list.toListParams(DEFAULT_PER_PAGE);
@@ -271,6 +273,7 @@ export function UsersPage() {
             list={list}
             roles={roles}
             units={units}
+            condominiums={condominiums}
             showRoleFilter={canReadRoles}
             showUnitFilter={canReadUnits}
           />
