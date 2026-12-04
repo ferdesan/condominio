@@ -216,6 +216,47 @@ function customPaths(): OpenApiObject {
         responses: { 204: { description: 'Senha alterada.' }, ...ERROR_RESPONSES },
       },
     },
+    '/public/contact': {
+      post: {
+        tags: ['Publico'],
+        summary: 'Envia o "Quero conhecer" da tela de abertura por e-mail',
+        description:
+          'Sem autenticacao. O e-mail vai para CONTACT_EMAIL (ou VITE_CONTACT_EMAIL), com resposta para o visitante. Limite de 5 envios por hora por IP. O campo `website` e uma isca para robos: preenchido, a resposta e 202 e nada e enviado. Responde 503 quando nao ha destino nem SMTP.',
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'email', 'profile', 'consent'],
+                properties: {
+                  name: { type: 'string', minLength: 2, maxLength: 120 },
+                  email: { type: 'string', format: 'email' },
+                  phone: { type: 'string' },
+                  profile: { type: 'string', enum: ['Administradora', 'Síndico', 'Morador', 'Outro'] },
+                  consent: { type: 'boolean', enum: [true] },
+                  website: { type: 'string', description: 'Isca: deixe vazio.' },
+                },
+              },
+              example: {
+                name: 'Ana Souza',
+                email: 'ana@exemplo.com',
+                phone: '(48) 99999-0000',
+                profile: 'Síndico',
+                consent: true,
+              },
+            },
+          },
+        },
+        responses: {
+          202: { description: 'Mensagem enviada.' },
+          422: { $ref: '#/components/responses/ValidationError' },
+          429: { description: 'Limite de envios atingido.' },
+          503: { description: 'Envio indisponivel: sem destino ou sem SMTP.' },
+        },
+      },
+    },
     '/auth/forgot-password': {
       post: {
         tags: ['Autenticacao'],
@@ -618,6 +659,7 @@ export function buildOpenApiDocument(): OpenApiObject {
     security: [{ bearerAuth: [] }],
     tags: [
       { name: 'Autenticacao' },
+      { name: 'Publico' },
       { name: 'Dashboard' },
       { name: 'Condominios' },
       { name: 'Blocos' },

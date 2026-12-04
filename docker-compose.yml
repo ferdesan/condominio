@@ -87,6 +87,11 @@ services:
       SMTP_PASS: ${SMTP_PASS}
       SMTP_FROM: ${SMTP_FROM:-noreply@example.com}
 
+      # Destino do "Quero conhecer" da tela de abertura. Vazio, vale o
+      # VITE_CONTACT_EMAIL, o mesmo que liga o botao de e-mail no front.
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
+
       # Base publica do front — sai no e-mail junto com o token. O default aqui
       # assume a porta padrao do container `web` (WEB_PORT).
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}

@@ -84,7 +84,7 @@ Isso não faz parte desta proposta e acontece hoje, com ou sem a tela de abertur
 - [x] **Aprovar a tela de abertura** (aprovada em 04/12/2026)
 - [x] Ícone de usuário só com o ícone, sem o rótulo "Entrar" (decidido em 04/12/2026)
 - [x] As 7 seções mantidas
-- [ ] "Quero conhecer": v1 implementada, **falta informar o e-mail e/ou o WhatsApp** (veja abaixo)
+- [x] "Quero conhecer": e-mail e WhatsApp configurados; o e-mail passou a ser enviado pelo servidor (veja abaixo)
 - [x] Nome exibido: "Condomínio SaaS", o mesmo do login
 - [x] App instalado abrindo direto no login
 - [ ] Corrigir à parte o login silencioso descrito acima?
@@ -98,8 +98,13 @@ Isso não faz parte desta proposta e acontece hoje, com ou sem a tela de abertur
 - **O espaço reservado para depoimentos não foi para produção.** Ele era uma nota do protótipo; a seção Segurança mostra só os quatro itens.
 - **PWA:** `start_url: '/login'` e `id: '/'`.
 - **`index.html`:** descrição e Open Graph. Ficou sem `og:image`, porque ela exige o endereço completo do site.
-- **"Quero conhecer" (v1, sem backend):** o visitante preenche o formulário e o sistema abre o WhatsApp ou o e-mail dele com a mensagem pronta. Os destinos vêm de duas variáveis do build do frontend:
-  - `VITE_CONTACT_WHATSAPP`: só dígitos, com DDI e DDD (ex.: `5548999990000`).
-  - `VITE_CONTACT_EMAIL`.
+- **"Quero conhecer":** o visitante preenche o formulário e escolhe o canal.
+  - **WhatsApp:** abre a conversa dele com a mensagem pronta.
+  - **E-mail:** o próprio servidor envia, pelo SMTP da API (`POST /api/v1/public/contact`), e a resposta vai direto para o e-mail do visitante. Na primeira versão o botão abria o programa de e-mail do visitante, e no computador aparecia a janela do Windows perguntando qual aplicativo usar; por isso mudou.
+  - A rota é pública, com limite de 5 envios por hora por IP e um campo isca contra robôs. Sem destino ou sem SMTP, ela responde que o envio está indisponível, em vez de confirmar um envio que não aconteceu.
 
-  **Sem nenhuma das duas, a página esconde o botão "Quero conhecer" e o formulário**, e "Já sou cliente" vira a ação principal. Com as duas, o WhatsApp é a ação principal e o e-mail a alternativa. No provedor, o script `build` da raiz escreve o `frontend/.env`; as variáveis precisam entrar lá quando os contatos forem definidos.
+  As variáveis:
+  - `VITE_CONTACT_WHATSAPP`: só dígitos, com DDD (ex.: `48999990000`). Sem o DDI, vale o 55 do Brasil; número de outro país começa com `+`.
+  - `VITE_CONTACT_EMAIL`: liga o botão de e-mail no front e é também o destino no servidor, salvo se o backend tiver `CONTACT_EMAIL` próprio.
+
+  **Sem nenhuma das duas, a página esconde o botão "Quero conhecer" e o formulário**, e "Já sou cliente" vira a ação principal. Com as duas, o WhatsApp é a ação principal e o e-mail a alternativa.

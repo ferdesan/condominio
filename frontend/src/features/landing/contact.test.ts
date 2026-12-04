@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiPost } from '@/lib/api';
 import {
-  CONTACT_SUBJECT,
   contactDestinations,
   contactMessage,
   hasContactChannel,
-  mailtoHref,
+  sendContactEmail,
   whatsAppHref,
   type ContactRequest,
 } from './contact';
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return { ...actual, apiPost: vi.fn() };
+});
 
 const REQUEST: ContactRequest = {
   name: '  Ana Souza ',
@@ -18,6 +23,7 @@ const REQUEST: ContactRequest = {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.clearAllMocks();
 });
 
 describe('contactDestinations', () => {
@@ -39,6 +45,25 @@ describe('contactDestinations', () => {
       email: 'contato@exemplo.com',
       whatsapp: '5548999990000',
     });
+  });
+
+  it('sem o DDI, o WhatsApp ganha o 55 do Brasil', () => {
+    // `wa.me/48...` abriria a conversa com um numero da Polonia.
+    for (const [raw, expected] of [
+      ['48999990000', '5548999990000'],
+      ['(48) 3333-0000', '554833330000'],
+      ['048 99999-0000', '5548999990000'],
+      ['5548999990000', '5548999990000'],
+    ] as const) {
+      vi.stubEnv('VITE_CONTACT_WHATSAPP', raw);
+      expect(contactDestinations().whatsapp, raw).toBe(expected);
+    }
+  });
+
+  it('numero com + e de outro pais e fica como esta', () => {
+    vi.stubEnv('VITE_CONTACT_WHATSAPP', '+1 555 123 4567');
+
+    expect(contactDestinations().whatsapp).toBe('15551234567');
   });
 
   it('valor invalido conta como ausente, e não como destino quebrado', () => {
@@ -67,20 +92,32 @@ describe('a mensagem', () => {
     expect(contactMessage({ ...REQUEST, phone: '  ' })).not.toContain('WhatsApp:');
   });
 
-  it('o mailto leva assunto e corpo codificados', () => {
-    const href = mailtoHref('contato@exemplo.com', REQUEST);
-    const url = new URL(href);
-
-    expect(url.protocol).toBe('mailto:');
-    expect(url.pathname).toBe('contato@exemplo.com');
-    expect(url.searchParams.get('subject')).toBe(CONTACT_SUBJECT);
-    expect(url.searchParams.get('body')).toBe(contactMessage(REQUEST));
-  });
-
   it('o link do WhatsApp aponta para o numero com o texto pronto', () => {
     const url = new URL(whatsAppHref('5548999990000', REQUEST));
 
     expect(url.origin + url.pathname).toBe('https://wa.me/5548999990000');
     expect(url.searchParams.get('text')).toBe(contactMessage(REQUEST));
+  });
+});
+
+describe('envio por e-mail', () => {
+  it('vai pelo servidor, com o consentimento e sem espaços nas pontas', async () => {
+    await sendContactEmail(REQUEST);
+
+    expect(apiPost).toHaveBeenCalledWith('/public/contact', {
+      name: 'Ana Souza',
+      email: 'ana@exemplo.com',
+      phone: '(48) 99999-0000',
+      profile: 'Síndico',
+      consent: true,
+    });
+  });
+
+  it('não manda telefone em branco nem a isca vazia', async () => {
+    await sendContactEmail({ ...REQUEST, phone: '  ' }, '');
+
+    const body = vi.mocked(apiPost).mock.calls[0][1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('phone');
+    expect(body).not.toHaveProperty('website');
   });
 });
