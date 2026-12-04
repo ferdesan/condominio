@@ -92,6 +92,10 @@ services:
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
 
+      # Cadastro self-service de administradora. Desligado: o sistema atende
+      # uma administradora so.
+      TENANT_SIGNUP_ENABLED: ${TENANT_SIGNUP_ENABLED:-false}
+
       # Base publica do front — sai no e-mail junto com o token. O default aqui
       # assume a porta padrao do container `web` (WEB_PORT).
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
