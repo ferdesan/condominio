@@ -6,6 +6,13 @@ export type PasswordResetMail = {
   name: string;
   resetUrl: string;
   expiresMinutes: number;
+  /** A administradora da conta: o mesmo e-mail pode ter conta em mais de uma. */
+  tenantName?: string;
+  /**
+   * Quantas outras contas com este e-mail receberam o proprio link no mesmo
+   * pedido. Acima de zero, a mensagem explica por que chegou mais de um e-mail.
+   */
+  otherAccounts?: number;
 };
 
 export type ContactRequestMail = {
@@ -46,13 +53,23 @@ export class MailService {
    * nenhum — no banco fica apenas o hash SHA-256 gravado pelo `auth.service`.
    */
   async sendPasswordResetEmail(input: PasswordResetMail): Promise<void> {
-    const subject = `Redefinicao de senha — ${env.APP_NAME}`;
+    const subject = input.tenantName
+      ? `Redefinicao de senha — ${env.APP_NAME} (${input.tenantName})`
+      : `Redefinicao de senha — ${env.APP_NAME}`;
     const greeting = input.name ? `Ola, ${escapeHtml(input.name)}.` : 'Ola.';
+    const request = input.tenantName
+      ? `Recebemos um pedido para redefinir a senha da sua conta na administradora ${input.tenantName}.`
+      : 'Recebemos um pedido para redefinir a senha da sua conta.';
+    const several =
+      input.otherAccounts && input.otherAccounts > 0
+        ? 'Este e-mail tem conta em mais de uma administradora, e cada conta recebe uma mensagem com o seu proprio link. Use a mensagem da conta que quer recuperar.'
+        : null;
 
     const text = [
       greeting,
       '',
-      'Recebemos um pedido para redefinir a senha da sua conta.',
+      request,
+      ...(several ? [several] : []),
       `Acesse o link abaixo para escolher uma nova senha (vale por ${input.expiresMinutes} minutos):`,
       '',
       input.resetUrl,
@@ -64,7 +81,8 @@ export class MailService {
     const html = `
       <div style="font-family: sans-serif; line-height: 1.5; color: #1f2937;">
         <p>${greeting}</p>
-        <p>Recebemos um pedido para redefinir a senha da sua conta.</p>
+        <p>${escapeHtml(request)}</p>
+        ${several ? `<p>${several}</p>` : ''}
         <p style="margin: 24px 0;">
           <a href="${escapeHtml(input.resetUrl)}"
              style="background: #2563eb; color: #ffffff; padding: 12px 20px;

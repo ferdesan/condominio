@@ -6,7 +6,8 @@
  * quando o e-mail existe em mais de uma (`login-page.tsx`), porque ali a senha
  * ja provou quem e o dono e o servidor pode listar as opcoes. Na recuperacao
  * nao ha senha: listar as administradoras de um e-mail revelaria onde ele tem
- * conta a quem so conhece o endereco. Por isso estas telas nao perguntam.
+ * conta a quem so conhece o endereco. Por isso estas telas nao perguntam: o
+ * servidor manda um link para cada conta, e o token ja sabe de qual conta e.
  */
 
 import { z } from 'zod';

@@ -65,6 +65,55 @@ describe('MailService', () => {
     expect(sent[0].text).toContain('Ola.');
   });
 
+  describe('redefinicao com o e-mail em mais de uma administradora', () => {
+    const base = {
+      to: 'admin@horizonte.com.br',
+      name: 'Ana',
+      resetUrl: 'http://localhost:5173/redefinir-senha?token=abc',
+      expiresMinutes: 30,
+    };
+
+    it('diz de qual administradora e o link, no assunto e no texto', async () => {
+      const { sender, sent } = recordingSender();
+
+      await new MailService(sender).sendPasswordResetEmail({
+        ...base,
+        tenantName: 'Administradora Segunda',
+        otherAccounts: 1,
+      });
+
+      expect(sent[0].subject).toContain('(Administradora Segunda)');
+      expect(sent[0].text).toContain('sua conta na administradora Administradora Segunda.');
+      expect(sent[0].text).toContain('cada conta recebe uma mensagem com o seu proprio link');
+      expect(sent[0].html).toContain('cada conta recebe uma mensagem com o seu proprio link');
+    });
+
+    it('com uma conta so, nao fala de outras', async () => {
+      const { sender, sent } = recordingSender();
+
+      await new MailService(sender).sendPasswordResetEmail({
+        ...base,
+        tenantName: 'Ferdesan System',
+        otherAccounts: 0,
+      });
+
+      expect(sent[0].text).toContain('na administradora Ferdesan System.');
+      expect(sent[0].text).not.toContain('mais de uma administradora');
+    });
+
+    it('escapa o nome da administradora no HTML', async () => {
+      const { sender, sent } = recordingSender();
+
+      await new MailService(sender).sendPasswordResetEmail({
+        ...base,
+        tenantName: '<b>Adm</b>',
+      });
+
+      expect(sent[0].html).not.toContain('<b>Adm</b>');
+      expect(sent[0].html).toContain('&lt;b&gt;Adm&lt;/b&gt;');
+    });
+  });
+
   describe('contato da tela de abertura', () => {
     const contact = {
       to: 'contato@condominio.app',

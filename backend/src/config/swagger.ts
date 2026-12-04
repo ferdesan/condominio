@@ -262,7 +262,7 @@ function customPaths(): OpenApiObject {
         tags: ['Autenticacao'],
         summary: 'Envia por e-mail o link de redefinicao de senha',
         description:
-          'Responde 202 com a mesma mensagem exista ou nao a conta, para impedir enumeracao de contas. O token e de uso unico e expira em PASSWORD_RESET_TTL_MINUTES.',
+          'Responde 202 com a mesma mensagem exista ou nao a conta, para impedir enumeracao de contas. Se o e-mail existe em mais de uma administradora, cada conta recebe o seu proprio link, e cada e-mail diz de qual administradora e. O token e de uso unico e expira em PASSWORD_RESET_TTL_MINUTES.',
         security: [],
         requestBody: {
           required: true,

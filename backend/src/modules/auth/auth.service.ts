@@ -272,13 +272,44 @@ export class AuthService {
    *
    * O token em claro serve para o e-mail e, fora de producao, para desenvolver
    * o fluxo sem provedor de SMTP — no banco so existe o hash.
+   *
+   * **Um link por conta.** O mesmo e-mail pode existir em mais de uma
+   * administradora, e cada conta tem a sua senha. Antes so a primeira conta
+   * encontrada recebia o link, e a pessoa nao tinha como recuperar as outras.
+   * A tela nao pode perguntar a administradora, como o login faz: aqui nao ha
+   * senha, e listar as administradoras revelaria onde o e-mail tem conta a quem
+   * so conhece o endereco. Por isso cada conta recebe o seu link, e cada e-mail
+   * diz de qual administradora ele e.
    */
-  async forgotPassword(dto: ForgotPasswordDTO, meta: RequestMeta): Promise<{ token?: string }> {
+  async forgotPassword(
+    dto: ForgotPasswordDTO,
+    meta: RequestMeta,
+  ): Promise<{ token?: string; tokens?: Array<{ tenantSlug: string | null; token: string }> }> {
     const tenantId = dto.tenantSlug ? await this.resolveTenantId(dto.tenantSlug) : undefined;
     const candidates = await this.users.findByEmailForAuthentication(dto.email, tenantId);
-    const user = candidates[0];
-    if (!user) return {};
+    if (!candidates.length) return {};
 
+    const issued: Array<{ tenantSlug: string | null; token: string }> = [];
+    for (const user of candidates) {
+      const tenant = await this.tenants.findById(user.tenantId);
+      const token = await this.issuePasswordReset(user, meta, {
+        tenantName: tenant?.name,
+        otherAccounts: candidates.length - 1,
+      });
+      issued.push({ tenantSlug: tenant?.slug ?? null, token });
+    }
+
+    logger.info(`Password reset requested for ${dto.email} (${issued.length} conta(s))`);
+    if (env.NODE_ENV === 'production') return {};
+    return { token: issued[0].token, ...(issued.length > 1 ? { tokens: issued } : {}) };
+  }
+
+  /** Gera o token de uma conta, registra na auditoria e dispara o e-mail. */
+  private async issuePasswordReset(
+    user: User,
+    meta: RequestMeta,
+    context: { tenantName?: string; otherAccounts: number },
+  ): Promise<string> {
     const token = randomToken(32);
     await this.auth.invalidateResetTokens(user.id);
     await this.auth.createResetToken({
@@ -306,13 +337,14 @@ export class AuthService {
         name: user.name,
         resetUrl: `${env.FRONTEND_URL}/redefinir-senha?token=${encodeURIComponent(token)}`,
         expiresMinutes: env.PASSWORD_RESET_TTL_MINUTES,
+        tenantName: context.tenantName,
+        otherAccounts: context.otherAccounts,
       })
       .catch((error: unknown) =>
         logger.error(`Password reset e-mail failed for ${user.email}: ${describeMailError(error)}`),
       );
 
-    logger.info(`Password reset requested for ${user.email}`);
-    return env.NODE_ENV === 'production' ? {} : { token };
+    return token;
   }
 
   async resetPassword(dto: ResetPasswordDTO, meta: RequestMeta): Promise<void> {
