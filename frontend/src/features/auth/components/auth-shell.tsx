@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Building2, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, Building2, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -25,13 +26,28 @@ export interface AuthShellProps {
  * **O alternador de tema fica aqui** porque nao ha topbar antes do login — e a
  * unica forma de escolher o tema sem uma sessao. Em `/perfil` a escolha passa a
  * ser gravada na conta; aqui ela e so do dispositivo.
+ *
+ * **"Voltar ao inicio" e a marca levam a `/`.** Sem sessao, `/` e a tela de
+ * abertura, de onde o icone de usuario traz para ca; o caminho de volta fecha o
+ * circuito para quem entrou por engano.
  */
 export function AuthShell({ subtitle, children }: AuthShellProps) {
   const { resolvedTheme, toggleTheme } = useTheme();
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
-      <div className="flex justify-end p-4">
+      <div className="flex items-center justify-between p-4">
+        {/*
+          O caminho de volta para a tela de abertura, para quem chegou aqui pelo
+          icone de usuario e nao tem conta. Com sessao, `/` e o painel.
+        */}
+        <Button asChild variant="ghost">
+          <Link to="/">
+            <ArrowLeft aria-hidden="true" />
+            Voltar ao início
+          </Link>
+        </Button>
+
         <Button
           variant="ghost"
           size="icon"
@@ -50,9 +66,13 @@ export function AuthShell({ subtitle, children }: AuthShellProps) {
           className="w-full max-w-sm"
         >
           <div className="mb-7 flex flex-col items-center gap-3 text-center">
-            <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-card">
+            <Link
+              to="/"
+              aria-label="Página inicial"
+              className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-card transition-opacity hover:opacity-90"
+            >
               <Building2 className="size-6" aria-hidden="true" />
-            </span>
+            </Link>
             <div>
               <h1 className="text-xl font-semibold tracking-tight">Condomínio SaaS</h1>
               <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
