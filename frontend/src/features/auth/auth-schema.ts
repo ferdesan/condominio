@@ -2,12 +2,11 @@
  * Espelho cliente de `forgotPasswordSchema` e `resetPasswordSchema`, em
  * `backend/src/modules/auth/auth.schema.ts`.
  *
- * **`tenantSlug` fica de fora dos dois.** O servidor o aceita como opcional,
- * para o caso de um e-mail existir em mais de uma administradora, mas
- * `auth-provider.tsx` tambem nao o envia no login — tratar esse caso e mudar o
- * fluxo de entrada inteiro, e nao acrescentar um campo a estas telas. Enquanto
- * o login nao o pedir, pedi-lo aqui criaria um caminho que so esta metade do
- * produto conhece.
+ * **`tenantSlug` fica de fora dos dois.** O login pergunta a administradora
+ * quando o e-mail existe em mais de uma (`login-page.tsx`), porque ali a senha
+ * ja provou quem e o dono e o servidor pode listar as opcoes. Na recuperacao
+ * nao ha senha: listar as administradoras de um e-mail revelaria onde ele tem
+ * conta a quem so conhece o endereco. Por isso estas telas nao perguntam.
  */
 
 import { z } from 'zod';

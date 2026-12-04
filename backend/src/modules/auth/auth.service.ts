@@ -16,6 +16,7 @@ import {
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
+  type ErrorDetailOption,
 } from '@/shared/errors';
 import { mailService, type MailService } from '@/shared/mail/mail.service';
 import { describeMailError } from '@/shared/mail/mailer';
@@ -100,7 +101,12 @@ export class AuthService {
 
     if (matches.length > 1) {
       throw new ConflictError('Informe a administradora para concluir o acesso.', [
-        { field: 'tenantSlug', message: 'Selecione a administradora desejada.', code: 'TENANT_REQUIRED' },
+        {
+          field: 'tenantSlug',
+          message: 'Selecione a administradora desejada.',
+          code: 'TENANT_REQUIRED',
+          options: await this.tenantOptions(matches),
+        },
       ]);
     }
 
@@ -483,6 +489,24 @@ export class AuthService {
       description: `Tentativa de login invalida (${attempts}/${MAX_LOGIN_ATTEMPTS}).`,
       ...meta,
     });
+  }
+
+  /**
+   * As administradoras em que a senha informada conferiu, para o login
+   * perguntar em qual entrar.
+   *
+   * So entram as contas cuja senha ja foi verificada: quem recebe a lista
+   * provou ser dono de cada uma delas, entao nada vaza para quem so sabe o
+   * e-mail. Sem a lista, o cliente sabia que faltava a administradora mas nao
+   * tinha como perguntar, e o login falhava calado.
+   */
+  private async tenantOptions(users: User[]): Promise<ErrorDetailOption[]> {
+    const tenantIds = [...new Set(users.map((user) => user.tenantId))];
+    const tenants = await Promise.all(tenantIds.map((id) => this.tenants.findById(id)));
+    return tenants
+      .filter((tenant): tenant is Tenant => tenant !== null)
+      .map((tenant) => ({ value: tenant.slug, label: tenant.name }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
   }
 
   private async resolveTenantId(slug: string): Promise<string> {

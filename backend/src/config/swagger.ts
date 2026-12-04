@@ -164,7 +164,10 @@ function customPaths(): OpenApiObject {
         responses: {
           200: { $ref: '#/components/responses/LoginResponse' },
           401: { $ref: '#/components/responses/Unauthorized' },
-          409: { description: 'E-mail presente em mais de uma administradora.' },
+          409: {
+            description:
+              'A senha confere em mais de uma administradora. `error.details[0]` tem `code: TENANT_REQUIRED` e `options` (`value` = slug, `label` = nome) so com as administradoras em que a senha conferiu; repita o login com `tenantSlug`.',
+          },
         },
       },
     },
