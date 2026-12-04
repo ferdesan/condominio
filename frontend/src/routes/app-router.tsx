@@ -16,6 +16,13 @@ import { ProtectedRoute } from './protected-route';
   ficam eager — login e guardas precisam na primeira pintura; o resto entra no
   clique/navegacao.
 */
+/*
+  A tela de abertura tambem entra por `lazy`: so quem chega em `/` sem sessao
+  a ve, entao quem ja e cliente nunca baixa este codigo.
+*/
+const LandingPage = lazy(() =>
+  import('@/features/landing/landing-page').then((m) => ({ default: m.LandingPage })),
+);
 const DashboardPage = lazy(() =>
   import('@/features/dashboard/dashboard-page').then((m) => ({ default: m.DashboardPage })),
 );
@@ -170,7 +177,13 @@ export function AppRouter() {
         <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
         <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
 
-      <Route element={<ProtectedRoute />}>
+      {/*
+        Sem sessao, `/` e a tela de abertura, e nao o login: e o endereco que se
+        divulga, e quem chega nele sem conta precisa saber o que e o sistema. O
+        icone de usuario dela leva ao login. Os outros caminhos daqui continuam
+        indo direto ao login, guardando a origem.
+      */}
+      <Route element={<ProtectedRoute anonymousHome={<LandingPage />} />}>
         <Route
           element={
             // Fica dentro da area autenticada: a lista de condominios so faz
