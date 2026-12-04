@@ -11,16 +11,19 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { ListState } from '@/lib/crud';
-import type { Unit } from '@/types/api';
+import type { Condominium, Unit } from '@/types/api';
 import type { Role } from '@/types/role';
 import { unitLabel } from '../user-hooks';
 import { STATUS_LABELS } from '../user-labels';
 
 /**
- * O repositorio de usuarios aceita exatamente tres filtros: `status`, `roleId` e
- * `unitId`. **Nao ha `condominiumId`** — este recurso e por tenant, e um
- * controle de condominio aqui seria descartado em silencio pelo backend enquanto
- * parecesse funcionar.
+ * O repositorio de usuarios aceita quatro filtros: `status`, `roleId`, `unitId`
+ * e `condominiumId`.
+ *
+ * O de condominio comeca em "Todos" e **nao segue o seletor do topo**: a tela e
+ * da administradora inteira, e o recorte por predio e uma escolha feita aqui.
+ * Ele devolve os vinculados ao condominio e quem ve todos eles, porque essas
+ * contas tambem tem acesso ao predio filtrado.
  */
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -36,6 +39,11 @@ export interface UserFiltersProps {
   roles: Role[];
   units: Unit[];
   /**
+   * Os condominios que a sessao enxerga. Sem nenhum o filtro some: um seletor
+   * so com "Todos" nao teria o que recortar.
+   */
+  condominiums?: Condominium[];
+  /**
    * A sessao pode ler `GET /roles` / `GET /units`.
    *
    * Sem as permissoes as colecoes nem saem (ver `users-page.tsx`), e um seletor
@@ -50,13 +58,24 @@ export function UserFilters({
   list,
   roles,
   units,
+  condominiums = [],
   showRoleFilter = true,
   showUnitFilter = true,
 }: UserFiltersProps) {
   const roleOptions = roles.map((role) => ({ value: role.id, label: role.name }));
   const unitOptions = units.map((unit) => ({ value: unit.id, label: unitLabel(unit) }));
+  const condominiumOptions = condominiums.map((item) => ({ value: item.id, label: item.name }));
+  const showCondominiumFilter = condominiumOptions.length > 0;
+  const selectedCondominium = list.filters.condominiumId as string | undefined;
 
   const chips: Filter[] = [];
+  if (showCondominiumFilter && selectedCondominium) {
+    chips.push({
+      id: 'condominiumId',
+      label: 'Condomínio',
+      value: labelOf(condominiumOptions, selectedCondominium),
+    });
+  }
   if (list.filters.status) {
     chips.push({
       id: 'status',
@@ -142,6 +161,38 @@ export function UserFilters({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+        ) : null}
+
+        {showCondominiumFilter ? (
+          <div className="space-y-1.5 lg:col-span-2">
+            <Label htmlFor="user-condominium">Condomínio</Label>
+            <Select
+              value={selectedCondominium ?? ANY}
+              onValueChange={(value) =>
+                list.setFilter('condominiumId', value === ANY ? undefined : value)
+              }
+            >
+              <SelectTrigger
+                id="user-condominium"
+                aria-describedby={selectedCondominium ? 'user-condominium-hint' : undefined}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ANY}>Todos</SelectItem>
+                {condominiumOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selectedCondominium ? (
+              <p id="user-condominium-hint" className="text-xs text-muted-foreground">
+                Inclui quem tem acesso a todos os condomínios.
+              </p>
+            ) : null}
           </div>
         ) : null}
 

@@ -42,6 +42,40 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
+   * Os filtros da base mais `condominiumId`, que a base nao sabe aplicar: o
+   * vinculo esta no pivot `user_condominiums`, e nao numa coluna de `users`.
+   *
+   * `condominiumId` devolve quem esta vinculado ao condominio **e** as contas
+   * sem vinculo nenhum. Sem vinculo significa acesso a todos os condominios do
+   * tenant (a mesma leitura de `baseQuery` acima), entao essas contas tambem
+   * enxergam o condominio filtrado e precisam aparecer.
+   *
+   * O filtro se soma ao escopo do ator, que `baseQuery` ja aplicou: um sindico
+   * que filtra um condominio alheio recebe so as contas globais.
+   */
+  protected override applyFilters(
+    qb: SelectQueryBuilder<User>,
+    filters: Record<string, unknown>,
+  ): void {
+    const { condominiumId, ...rest } = filters;
+    super.applyFilters(qb, rest);
+
+    const ids = (Array.isArray(condominiumId) ? condominiumId : [condominiumId])
+      .filter((value): value is string => typeof value === 'string')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (!ids.length) return;
+
+    qb.andWhere(
+      `(user.id IN (SELECT ucf.user_id FROM user_condominiums ucf
+                    WHERE ucf.condominium_id IN (:...filterCondominiumIds))
+        OR NOT EXISTS (SELECT 1 FROM user_condominiums ucf_all
+                       WHERE ucf_all.user_id = user.id))`,
+      { filterCondominiumIds: ids },
+    );
+  }
+
+  /**
    * Unicidade de e-mail e por tenant, nao por condominio: um usuario de outro
    * condominio ainda ocupa o endereco. Por isso a checagem ignora o escopo de
    * condominio — se obeyedesse, um ator com escopo poderia cadastrar um e-mail
